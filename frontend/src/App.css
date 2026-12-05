@@ -70,6 +70,32 @@ body {
   color: var(--muted);
 }
 
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: var(--accent-soft);
+  color: #fecaca;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-install:hover {
+  background: var(--accent);
+  color: white;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;

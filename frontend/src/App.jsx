@@ -12,6 +12,7 @@ import {
   Loader2,
   Copy,
   Check,
+  Download,
 } from 'lucide-react';
 import MathRenderer from './components/MathRenderer.jsx';
 
@@ -35,6 +36,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [solution, setSolution] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
 
   const [serverStatus, setServerStatus] = useState({ checked: false, ok: false, apiKeyConfigured: false });
   const [history, setHistory] = useState(() => {
@@ -87,6 +89,25 @@ export default function App() {
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
   }, []);
+
+  // Capture browser's PWA "Install App" prompt so we can show our own Install button
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
 
   const handleImageSelect = (file) => {
     if (!file) return;
@@ -187,22 +208,30 @@ export default function App() {
           </div>
         </div>
 
-        {serverStatus.checked && (
-          <div
-            className={`status-pill ${
-              serverStatus.ok && serverStatus.apiKeyConfigured
-                ? 'status-ok'
-                : 'status-warn'
-            }`}
-          >
-            <span className="status-dot" />
-            {!serverStatus.ok
-              ? 'Backend offline'
-              : serverStatus.apiKeyConfigured
-                ? 'AI Ready'
-                : 'API Key needed'}
-          </div>
-        )}
+        <div className="nav-right">
+          {installPrompt && (
+            <button type="button" className="btn-install" onClick={handleInstallApp}>
+              <Download size={15} />
+              Install App
+            </button>
+          )}
+          {serverStatus.checked && (
+            <div
+              className={`status-pill ${
+                serverStatus.ok && serverStatus.apiKeyConfigured
+                  ? 'status-ok'
+                  : 'status-warn'
+              }`}
+            >
+              <span className="status-dot" />
+              {!serverStatus.ok
+                ? 'Backend offline'
+                : serverStatus.apiKeyConfigured
+                  ? 'AI Ready'
+                  : 'API Key needed'}
+            </div>
+          )}
+        </div>
       </header>
 
       <main className="main-grid">
