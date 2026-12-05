@@ -1,0 +1,15 @@
+# Dependencies (huge folders that npm recreates from package.json)
+node_modules/
+
+# Secret environment variables (NEVER upload API keys to GitHub!)
+.env
+backend/.env
+frontend/.env
+
+# Built production files
+frontend/dist/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.log
