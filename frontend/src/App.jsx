@@ -204,7 +204,7 @@ export default function App() {
           </div>
           <div>
             <h1>MathSnap</h1>
-            <span className="tagline">AI PhotoMath Calculator</span>
+            <span className="tagline">by Umar</span>
           </div>
         </div>
 
