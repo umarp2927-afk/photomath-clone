@@ -611,6 +611,169 @@ kbd {
   overflow-x: auto;
 }
 
+/* 2D Graph Plotter */
+.graph-section {
+  margin-bottom: 24px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--ivory);
+  padding: 14px;
+}
+
+.graph-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  gap: 10px;
+}
+
+.graph-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.graph-controls {
+  display: flex;
+  gap: 5px;
+}
+
+.graph-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--line-dark);
+  background: var(--paper);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.graph-btn:hover {
+  border-color: var(--burgundy);
+  color: var(--burgundy);
+}
+
+.graph-canvas-wrap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ivory);
+}
+
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: 270px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
+.graph-coords {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(255, 253, 248, 0.92);
+  border: 1px solid var(--line-dark);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--burgundy);
+  pointer-events: none;
+}
+
+/* Follow-up Question Section */
+.followup-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.followup-section h2 {
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 1.18rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.followup-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.followup-turn {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--ivory);
+  padding: 12px 14px;
+}
+
+.followup-q {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--burgundy);
+  margin-bottom: 6px;
+}
+
+.followup-a p {
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+
+.followup-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.followup-chip {
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--ivory);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.followup-chip:hover:not(:disabled) {
+  border-color: var(--burgundy);
+  color: var(--burgundy);
+}
+
+.followup-form {
+  display: flex;
+  gap: 8px;
+}
+
+.followup-input {
+  flex: 1;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.followup-input:focus {
+  outline: none;
+  border-color: var(--burgundy);
+}
+
 /* History */
 .history {
   margin-top: 32px;
@@ -733,7 +896,10 @@ kbd {
   .workbench,
   .history,
   .footer,
-  .sheet-actions {
+  .sheet-actions,
+  .graph-controls,
+  .followup-suggestions,
+  .followup-form {
     display: none !important;
   }
 

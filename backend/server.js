@@ -72,8 +72,46 @@ const solutionSchema = {
         required: ['title', 'explanation', 'math'],
       },
     },
+    graph: {
+      type: Type.OBJECT,
+      description: 'If the problem involves a real-valued function or equation in a single variable x (e.g. quadratic, linear, trig, calculus derivative/integral), provide a plottable JS expression for y = f(x). For an equation like LHS = RHS, plot y = LHS - RHS so roots appear as x-intercepts. If not graphable, set expression to "".',
+      properties: {
+        expression: {
+          type: Type.STRING,
+          description: 'Safe JavaScript expression in terms of x using only standard operators and Math.* functions (e.g. "2*Math.pow(x,2) - 5*x + 3" or "Math.sin(2*x) + Math.pow(x,3)"). Empty string if not graphable.',
+        },
+        label: {
+          type: Type.STRING,
+          description: 'Short label for the plotted curve, e.g. "y = 2x^2 - 5x + 3".',
+        },
+        xMin: {
+          type: Type.NUMBER,
+          description: 'Suggested minimum x value for the viewport, e.g. -6.',
+        },
+        xMax: {
+          type: Type.NUMBER,
+          description: 'Suggested maximum x value for the viewport, e.g. 6.',
+        },
+      },
+      required: ['expression', 'label', 'xMin', 'xMax'],
+    },
   },
-  required: ['recognizedProblem', 'topic', 'finalAnswer', 'steps'],
+  required: ['recognizedProblem', 'topic', 'finalAnswer', 'steps', 'graph'],
+};
+
+const followUpSchema = {
+  type: Type.OBJECT,
+  properties: {
+    answer: {
+      type: Type.STRING,
+      description: 'Clear, concise, student-friendly answer to the follow-up question in plain English.',
+    },
+    math: {
+      type: Type.STRING,
+      description: 'Optional LaTeX formula or derivation supporting the explanation (without surrounding $ signs). Empty string if not needed.',
+    },
+  },
+  required: ['answer', 'math'],
 };
 
 // Route 1: Health check (lets us verify the server is alive)
@@ -148,6 +186,57 @@ app.post('/api/solve', upload.single('image'), async (req, res) => {
     console.error('Error solving math problem:', err);
     res.status(500).json({
       error: err?.message || 'Something went wrong while solving the problem.',
+    });
+  }
+});
+
+// Route 3: Answer a follow-up question about the current solution
+app.post('/api/followup', async (req, res) => {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+      return res.status(500).json({ error: 'API key is not configured.' });
+    }
+
+    const { problem, finalAnswer, steps, question, conversation = [] } = req.body || {};
+    if (!question?.trim()) {
+      return res.status(400).json({ error: 'Please enter a follow-up question.' });
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+
+    const stepsSummary = Array.isArray(steps)
+      ? steps.map((s, i) => `Step ${i + 1} (${s.title}): ${s.explanation} [${s.math}]`).join('\n')
+      : '';
+
+    const priorTurns = Array.isArray(conversation)
+      ? conversation.slice(-6).map((m) => `Student: ${m.question}\nTutor: ${m.answer}`).join('\n')
+      : '';
+
+    const prompt =
+      'You are a patient, concise math tutor answering a student follow-up question about a solved problem.\n' +
+      `Problem: ${problem || ''}\n` +
+      `Final Answer: ${finalAnswer || ''}\n` +
+      `Steps:\n${stepsSummary}\n` +
+      (priorTurns ? `\nPrevious follow-up Q&A:\n${priorTurns}\n` : '') +
+      `\nStudent follow-up question: ${question.trim()}\n` +
+      'Respond clearly and directly. If a formula helps, put pure LaTeX (without $ signs) in the math field.';
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: [prompt],
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: followUpSchema,
+        temperature: 0.3,
+      },
+    });
+
+    res.json(JSON.parse(response.text));
+  } catch (err) {
+    console.error('Error answering follow-up:', err);
+    res.status(500).json({
+      error: err?.message || 'Could not answer your follow-up question.',
     });
   }
 });

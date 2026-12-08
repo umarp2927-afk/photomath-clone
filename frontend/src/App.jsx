@@ -13,9 +13,17 @@ import {
   Crop,
   RotateCcw,
   FileDown,
+  Send,
 } from 'lucide-react';
 import MathRenderer from './components/MathRenderer.jsx';
 import ImageCropper from './components/ImageCropper.jsx';
+import GraphPlotter from './components/GraphPlotter.jsx';
+
+const FOLLOWUP_SUGGESTIONS = [
+  'Explain this more simply',
+  'Show an alternative method',
+  'How do I verify this answer?',
+];
 
 const EXAMPLE_PROBLEMS = [
   '2x^2 - 5x + 3 = 0',
@@ -40,6 +48,11 @@ export default function App() {
   const [solution, setSolution] = useState(null);
   const [copied, setCopied] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
+
+  const [followUps, setFollowUps] = useState([]);
+  const [followUpInput, setFollowUpInput] = useState('');
+  const [followUpLoading, setFollowUpLoading] = useState(false);
+  const [followUpError, setFollowUpError] = useState('');
 
   const [history, setHistory] = useState(() => {
     try {
@@ -154,6 +167,9 @@ export default function App() {
 
     setLoading(true);
     setSolution(null);
+    setFollowUps([]);
+    setFollowUpInput('');
+    setFollowUpError('');
 
     try {
       const formData = new FormData();
@@ -208,6 +224,40 @@ export default function App() {
     setTimeout(() => {
       document.title = prevTitle;
     }, 300);
+  };
+
+  const handleFollowUpSubmit = async (questionOverride) => {
+    const question = (typeof questionOverride === 'string' ? questionOverride : followUpInput).trim();
+    if (!question || !solution || followUpLoading) return;
+
+    setFollowUpError('');
+    setFollowUpLoading(true);
+
+    try {
+      const response = await fetch('/api/followup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          problem: solution.recognizedProblem,
+          finalAnswer: solution.finalAnswer,
+          steps: solution.steps,
+          question,
+          conversation: followUps,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not answer your question.');
+      }
+
+      setFollowUps((prev) => [...prev, { question, answer: data.answer, math: data.math }]);
+      setFollowUpInput('');
+    } catch (err) {
+      setFollowUpError(err.message || 'Could not reach the server.');
+    } finally {
+      setFollowUpLoading(false);
+    }
   };
 
   return (
@@ -466,6 +516,8 @@ export default function App() {
               </div>
             </div>
 
+            {solution.graph?.expression && <GraphPlotter graph={solution.graph} />}
+
             <div className="steps-wrap">
               <h2>Steps</h2>
               <ol className="steps">
@@ -484,6 +536,75 @@ export default function App() {
                   </li>
                 ))}
               </ol>
+            </div>
+
+            {/* Follow-up Question Section */}
+            <div className="followup-section">
+              <h2>Ask a follow-up</h2>
+
+              {followUps.length > 0 && (
+                <div className="followup-thread">
+                  {followUps.map((item, idx) => (
+                    <div key={idx} className="followup-turn">
+                      <div className="followup-q">{item.question}</div>
+                      <div className="followup-a">
+                        <p>{item.answer}</p>
+                        {item.math && (
+                          <div className="step-eq">
+                            <MathRenderer latex={item.math} displayMode />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="followup-suggestions">
+                {FOLLOWUP_SUGGESTIONS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className="followup-chip"
+                    disabled={followUpLoading}
+                    onClick={() => handleFollowUpSubmit(prompt)}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+
+              <div className="followup-form">
+                <input
+                  type="text"
+                  className="followup-input"
+                  placeholder="Ask about any step, e.g. Why did we factor in step 2?"
+                  value={followUpInput}
+                  onChange={(e) => setFollowUpInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleFollowUpSubmit();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-solve btn-compact"
+                  disabled={followUpLoading || !followUpInput.trim()}
+                  onClick={() => handleFollowUpSubmit()}
+                >
+                  {followUpLoading ? <Loader2 size={14} className="spin" /> : <Send size={14} />}
+                  Ask
+                </button>
+              </div>
+
+              {followUpError && (
+                <div className="error-box">
+                  <AlertCircle size={15} />
+                  <span>{followUpError}</span>
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -511,6 +632,8 @@ export default function App() {
                     className="history-row"
                     onClick={() => {
                       setSolution(item);
+                      setFollowUps([]);
+                      setFollowUpError('');
                       setTimeout(() => {
                         solutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       }, 40);
