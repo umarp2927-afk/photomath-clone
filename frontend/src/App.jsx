@@ -21,7 +21,7 @@ import {
 import MathRenderer from './components/MathRenderer.jsx';
 import ImageCropper from './components/ImageCropper.jsx';
 import GraphPlotter from './components/GraphPlotter.jsx';
-import AuthModal from './components/AuthModal.jsx';
+import AuthScreen from './components/AuthScreen.jsx';
 import { supabase } from './lib/supabase.js';
 
 const FOLLOWUP_SUGGESTIONS = [
@@ -61,7 +61,14 @@ export default function App() {
 
   // Auth & Cloud Database state (Supabase)
   const [user, setUser] = useState(null);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authChecking, setAuthChecking] = useState(Boolean(supabase));
+  const [guestMode, setGuestMode] = useState(() => {
+    try {
+      return sessionStorage.getItem('mathsnap_guest') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [cloudHistory, setCloudHistory] = useState([]);
   const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'saved'
 
@@ -84,14 +91,19 @@ export default function App() {
 
   // Listen to Supabase login / logout session changes
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthChecking(false);
+      return;
+    }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
+      setAuthChecking(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
+      setAuthChecking(false);
     });
 
     return () => listener.subscription.unsubscribe();
@@ -391,6 +403,39 @@ export default function App() {
       ? activeHistory.filter((item) => item.isBookmarked)
       : activeHistory;
 
+  const enterGuestMode = () => {
+    try {
+      sessionStorage.setItem('mathsnap_guest', '1');
+    } catch {
+      // ignore storage errors
+    }
+    setGuestMode(true);
+  };
+
+  const openSignInScreen = () => {
+    try {
+      sessionStorage.removeItem('mathsnap_guest');
+    } catch {
+      // ignore storage errors
+    }
+    setGuestMode(false);
+  };
+
+  const handleSignOut = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    openSignInScreen();
+  };
+
+  if (authChecking) {
+    return <div className="page" />;
+  }
+
+  if (supabase && !user && !guestMode) {
+    return <AuthScreen onContinueAsGuest={enterGuestMode} />;
+  }
+
   return (
     <div className="page">
       <header className="topbar">
@@ -416,7 +461,7 @@ export default function App() {
                 <button
                   type="button"
                   className="btn-text"
-                  onClick={() => supabase.auth.signOut()}
+                  onClick={handleSignOut}
                   title="Sign out"
                 >
                   <LogOut size={14} />
@@ -427,7 +472,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn-outline"
-                onClick={() => setShowAuthModal(true)}
+                onClick={openSignInScreen}
               >
                 <User size={14} />
                 Sign in
@@ -841,8 +886,6 @@ export default function App() {
           </section>
         )}
       </main>
-
-      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
 
       <footer className="footer">
         <span>MathSnap by Umar Rafiq</span>
