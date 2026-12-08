@@ -14,10 +14,15 @@ import {
   RotateCcw,
   FileDown,
   Send,
+  Star,
+  LogOut,
+  User,
 } from 'lucide-react';
 import MathRenderer from './components/MathRenderer.jsx';
 import ImageCropper from './components/ImageCropper.jsx';
 import GraphPlotter from './components/GraphPlotter.jsx';
+import AuthModal from './components/AuthModal.jsx';
+import { supabase } from './lib/supabase.js';
 
 const FOLLOWUP_SUGGESTIONS = [
   'Explain this more simply',
@@ -54,7 +59,14 @@ export default function App() {
   const [followUpLoading, setFollowUpLoading] = useState(false);
   const [followUpError, setFollowUpError] = useState('');
 
-  const [history, setHistory] = useState(() => {
+  // Auth & Cloud Database state (Supabase)
+  const [user, setUser] = useState(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [cloudHistory, setCloudHistory] = useState([]);
+  const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'saved'
+
+  // Fallback browser storage for guests who haven't signed in
+  const [localHistory, setLocalHistory] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('mathsnap_history') || '[]');
     } catch {
@@ -67,8 +79,58 @@ export default function App() {
   const solutionRef = useRef(null);
 
   useEffect(() => {
-    localStorage.setItem('mathsnap_history', JSON.stringify(history));
-  }, [history]);
+    localStorage.setItem('mathsnap_history', JSON.stringify(localHistory));
+  }, [localHistory]);
+
+  // Listen to Supabase login / logout session changes
+  useEffect(() => {
+    if (!supabase) return;
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  // Load user's saved solutions from PostgreSQL whenever they sign in
+  const fetchCloudHistory = async (currentUser) => {
+    if (!supabase || !currentUser) {
+      setCloudHistory([]);
+      return;
+    }
+    const { data, error: fetchErr } = await supabase
+      .from('solutions')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (!fetchErr && Array.isArray(data)) {
+      setCloudHistory(
+        data.map((row) => ({
+          id: row.id,
+          recognizedProblem: row.recognized_problem,
+          topic: row.topic,
+          finalAnswer: row.final_answer,
+          steps: row.steps || [],
+          graph: row.graph || null,
+          isBookmarked: Boolean(row.is_bookmarked),
+          timestamp: new Date(row.created_at).toLocaleDateString([], {
+            month: 'short',
+            day: 'numeric',
+          }),
+        }))
+      );
+    }
+  };
+
+  useEffect(() => {
+    fetchCloudHistory(user);
+  }, [user]);
 
   useEffect(() => {
     const handlePaste = (e) => {
@@ -192,12 +254,46 @@ export default function App() {
 
       setSolution(data);
 
-      const entry = {
-        id: Date.now(),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        ...data,
-      };
-      setHistory((prev) => [entry, ...prev].slice(0, 10));
+      if (supabase && user) {
+        const { data: inserted } = await supabase
+          .from('solutions')
+          .insert({
+            user_id: user.id,
+            topic: data.topic || 'Mathematics',
+            recognized_problem: data.recognizedProblem,
+            final_answer: data.finalAnswer,
+            steps: data.steps || [],
+            graph: data.graph || null,
+          })
+          .select()
+          .single();
+
+        if (inserted) {
+          const cloudEntry = {
+            id: inserted.id,
+            recognizedProblem: inserted.recognized_problem,
+            topic: inserted.topic,
+            finalAnswer: inserted.final_answer,
+            steps: inserted.steps || [],
+            graph: inserted.graph || null,
+            isBookmarked: Boolean(inserted.is_bookmarked),
+            timestamp: new Date(inserted.created_at).toLocaleDateString([], {
+              month: 'short',
+              day: 'numeric',
+            }),
+          };
+          setCloudHistory((prev) => [cloudEntry, ...prev]);
+          setSolution(cloudEntry);
+        }
+      } else {
+        const entry = {
+          id: Date.now(),
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isBookmarked: false,
+          ...data,
+        };
+        setLocalHistory((prev) => [entry, ...prev].slice(0, 15));
+      }
 
       setTimeout(() => {
         solutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -260,6 +356,41 @@ export default function App() {
     }
   };
 
+  const toggleBookmark = async (item, e) => {
+    e?.stopPropagation();
+    const nextVal = !item.isBookmarked;
+
+    if (supabase && user) {
+      setCloudHistory((prev) =>
+        prev.map((h) => (h.id === item.id ? { ...h, isBookmarked: nextVal } : h))
+      );
+      await supabase.from('solutions').update({ is_bookmarked: nextVal }).eq('id', item.id);
+    } else {
+      setLocalHistory((prev) =>
+        prev.map((h) => (h.id === item.id ? { ...h, isBookmarked: nextVal } : h))
+      );
+    }
+
+    if (solution?.id === item.id) {
+      setSolution((prev) => (prev ? { ...prev, isBookmarked: nextVal } : prev));
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (supabase && user) {
+      await supabase.from('solutions').delete().eq('user_id', user.id);
+      setCloudHistory([]);
+    } else {
+      setLocalHistory([]);
+    }
+  };
+
+  const activeHistory = user ? cloudHistory : localHistory;
+  const displayedHistory =
+    historyFilter === 'saved'
+      ? activeHistory.filter((item) => item.isBookmarked)
+      : activeHistory;
+
   return (
     <div className="page">
       <header className="topbar">
@@ -274,6 +405,34 @@ export default function App() {
               <Download size={14} />
               Install
             </button>
+          )}
+
+          {supabase && (
+            user ? (
+              <div className="user-bar">
+                <span className="user-email" title={user.email}>
+                  {user.email?.split('@')[0]}
+                </span>
+                <button
+                  type="button"
+                  className="btn-text"
+                  onClick={() => supabase.auth.signOut()}
+                  title="Sign out"
+                >
+                  <LogOut size={14} />
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => setShowAuthModal(true)}
+              >
+                <User size={14} />
+                Sign in
+              </button>
+            )
           )}
         </div>
       </header>
@@ -609,49 +768,81 @@ export default function App() {
           </section>
         )}
 
-        {/* Recent History */}
-        {history.length > 0 && (
+        {/* Recent / Cloud Synced History */}
+        {activeHistory.length > 0 && (
           <section className="history">
             <div className="history-top">
-              <h2>Recent</h2>
+              <div className="history-heading-group">
+                <h2>{user ? 'Your Library' : 'Recent'}</h2>
+                <div className="history-filters">
+                  <button
+                    type="button"
+                    className={`filter-pill ${historyFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setHistoryFilter('all')}
+                  >
+                    All ({activeHistory.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${historyFilter === 'saved' ? 'active' : ''}`}
+                    onClick={() => setHistoryFilter('saved')}
+                  >
+                    Saved ({activeHistory.filter((i) => i.isBookmarked).length})
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
                 className="btn-text"
-                onClick={() => setHistory([])}
+                onClick={handleClearHistory}
               >
                 <Trash2 size={14} />
                 Clear all
               </button>
             </div>
 
-            <ul className="history-list">
-              {history.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className="history-row"
-                    onClick={() => {
-                      setSolution(item);
-                      setFollowUps([]);
-                      setFollowUpError('');
-                      setTimeout(() => {
-                        solutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }, 40);
-                    }}
-                  >
-                    <span className="history-eq">
-                      <MathRenderer latex={item.recognizedProblem} />
-                    </span>
-                    <span className="history-meta">
-                      {item.topic} · {item.timestamp}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {displayedHistory.length === 0 ? (
+              <p className="empty-filter">No saved problems yet. Click the star on any item to save it.</p>
+            ) : (
+              <ul className="history-list">
+                {displayedHistory.map((item) => (
+                  <li key={item.id} className="history-li">
+                    <button
+                      type="button"
+                      className={`star-btn ${item.isBookmarked ? 'starred' : ''}`}
+                      onClick={(e) => toggleBookmark(item, e)}
+                      title={item.isBookmarked ? 'Remove from saved' : 'Save problem'}
+                    >
+                      <Star size={15} fill={item.isBookmarked ? 'currentColor' : 'none'} />
+                    </button>
+                    <button
+                      type="button"
+                      className="history-row"
+                      onClick={() => {
+                        setSolution(item);
+                        setFollowUps([]);
+                        setFollowUpError('');
+                        setTimeout(() => {
+                          solutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }, 40);
+                      }}
+                    >
+                      <span className="history-eq">
+                        <MathRenderer latex={item.recognizedProblem} />
+                      </span>
+                      <span className="history-meta">
+                        {item.topic} · {item.timestamp}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
       </main>
+
+      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
 
       <footer className="footer">
         <span>MathSnap by Umar Rafiq</span>
