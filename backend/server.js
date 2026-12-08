@@ -114,6 +114,77 @@ const followUpSchema = {
   required: ['answer', 'math'],
 };
 
+const MODEL_FALLBACKS = [
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isTransientOverload(err) {
+  const status = err?.status || err?.code;
+  const msg = String(err?.message || '');
+  return (
+    status === 503 ||
+    status === 429 ||
+    msg.includes('"code":503') ||
+    msg.includes('"code":429') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('high demand')
+  );
+}
+
+function formatFriendlyError(err, fallbackText) {
+  if (isTransientOverload(err)) {
+    return 'The solver server is experiencing heavy traffic right now. Please try again in a few seconds.';
+  }
+  const msg = String(err?.message || '');
+  if (msg.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(msg);
+      if (parsed?.error?.message) return parsed.error.message;
+    } catch {
+      // ignore parse failure
+    }
+  }
+  return msg || fallbackText;
+}
+
+// Automatically retries on 503/429 spikes and falls back across backup models
+async function generateWithFallback(ai, { contents, config }) {
+  let lastError = null;
+
+  for (const model of MODEL_FALLBACKS) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          model,
+          contents,
+          config,
+        });
+      } catch (err) {
+        lastError = err;
+        console.warn(`[${model}] attempt ${attempt} failed:`, err?.status || err?.message);
+
+        if (isTransientOverload(err)) {
+          if (attempt === 1) {
+            await sleep(900 + Math.floor(Math.random() * 400));
+            continue;
+          }
+          // Move to next backup model
+          break;
+        }
+        // Non-transient error on this model (e.g. 404): try next model immediately
+        break;
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 // Route 1: Health check (lets us verify the server is alive)
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -170,8 +241,7 @@ app.post('/api/solve', upload.single('image'), async (req, res) => {
       contents.push(`${systemPrompt}\n\nSolve this math problem: ${problemText}`);
     }
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
+    const response = await generateWithFallback(ai, {
       contents,
       config: {
         responseMimeType: 'application/json',
@@ -184,8 +254,8 @@ app.post('/api/solve', upload.single('image'), async (req, res) => {
     res.json(solution);
   } catch (err) {
     console.error('Error solving math problem:', err);
-    res.status(500).json({
-      error: err?.message || 'Something went wrong while solving the problem.',
+    res.status(isTransientOverload(err) ? 503 : 500).json({
+      error: formatFriendlyError(err, 'Something went wrong while solving the problem.'),
     });
   }
 });
@@ -222,8 +292,7 @@ app.post('/api/followup', async (req, res) => {
       `\nStudent follow-up question: ${question.trim()}\n` +
       'Respond clearly and directly. If a formula helps, put pure LaTeX (without $ signs) in the math field.';
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
+    const response = await generateWithFallback(ai, {
       contents: [prompt],
       config: {
         responseMimeType: 'application/json',
@@ -235,8 +304,8 @@ app.post('/api/followup', async (req, res) => {
     res.json(JSON.parse(response.text));
   } catch (err) {
     console.error('Error answering follow-up:', err);
-    res.status(500).json({
-      error: err?.message || 'Could not answer your follow-up question.',
+    res.status(isTransientOverload(err) ? 503 : 500).json({
+      error: formatFriendlyError(err, 'Could not answer your follow-up question.'),
     });
   }
 });
