@@ -2,12 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Camera,
   Upload,
-  Calculator,
-  Sparkles,
-  History,
+  ArrowRight,
   Trash2,
   X,
-  CheckCircle2,
   AlertCircle,
   Loader2,
   Copy,
@@ -19,8 +16,8 @@ import MathRenderer from './components/MathRenderer.jsx';
 const EXAMPLE_PROBLEMS = [
   '2x^2 - 5x + 3 = 0',
   'Integrate (3x^2 + 4x - 1) dx',
-  'Solve for x: (x + 4)/3 = 2x - 1',
-  'Find the derivative of sin(2x) + x^3',
+  '(x + 4)/3 = 2x - 1',
+  'd/dx [sin(2x) + x^3]',
 ];
 
 const MATH_SYMBOLS = ['^2', '√()', '/', '(', ')', 'π', '∫', '=', '+', '-'];
@@ -38,7 +35,6 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
-  const [serverStatus, setServerStatus] = useState({ checked: false, ok: false, apiKeyConfigured: false });
   const [history, setHistory] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('mathsnap_history') || '[]');
@@ -49,29 +45,12 @@ export default function App() {
 
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+  const solutionRef = useRef(null);
 
-  // Check if backend & Gemini API key are ready
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json())
-      .then((data) => {
-        setServerStatus({
-          checked: true,
-          ok: data.status === 'ok',
-          apiKeyConfigured: Boolean(data.apiKeyConfigured),
-        });
-      })
-      .catch(() => {
-        setServerStatus({ checked: true, ok: false, apiKeyConfigured: false });
-      });
-  }, []);
-
-  // Save history to browser storage whenever it changes
   useEffect(() => {
     localStorage.setItem('mathsnap_history', JSON.stringify(history));
   }, [history]);
 
-  // Allow pasting a screenshot directly with Ctrl+V
   useEffect(() => {
     const handlePaste = (e) => {
       const items = e.clipboardData?.items;
@@ -90,7 +69,6 @@ export default function App() {
     return () => window.removeEventListener('paste', handlePaste);
   }, []);
 
-  // Capture browser's PWA "Install App" prompt so we can show our own Install button
   useEffect(() => {
     const handleBeforeInstall = (e) => {
       e.preventDefault();
@@ -112,7 +90,7 @@ export default function App() {
   const handleImageSelect = (file) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setError('Please select a valid image file (JPG, PNG, or WEBP).');
+      setError('Please choose an image file (JPG, PNG, or WEBP).');
       return;
     }
     setError('');
@@ -141,11 +119,11 @@ export default function App() {
     setError('');
 
     if (mode === 'photo' && !imageFile) {
-      setError('Please upload, snap, or paste a photo of a math problem first.');
+      setError('Add or paste a photo of a math problem first.');
       return;
     }
     if (mode === 'type' && !problemText.trim()) {
-      setError('Please type a math problem first.');
+      setError('Enter a math problem first.');
       return;
     }
 
@@ -168,20 +146,23 @@ export default function App() {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to solve the math problem.');
+        throw new Error(data.error || 'Could not solve this problem.');
       }
 
       setSolution(data);
 
-      // Add to recent history (keep last 10)
       const entry = {
         id: Date.now(),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         ...data,
       };
       setHistory((prev) => [entry, ...prev].slice(0, 10));
+
+      setTimeout(() => {
+        solutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
     } catch (err) {
-      setError(err.message || 'Could not reach the server. Is the backend running?');
+      setError(err.message || 'Could not reach the server. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -195,73 +176,58 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
-      {/* Top Navbar */}
-      <header className="navbar">
-        <div className="brand">
-          <div className="brand-icon">
-            <Calculator size={22} />
-          </div>
-          <div>
-            <h1>MathSnap</h1>
-            <span className="tagline">by Umar</span>
-          </div>
+    <div className="page">
+      <header className="topbar">
+        <div className="wordmark">
+          <span className="wordmark-title">MathSnap</span>
+          <span className="wordmark-by">by Umar</span>
         </div>
 
-        <div className="nav-right">
+        <div className="topbar-actions">
           {installPrompt && (
-            <button type="button" className="btn-install" onClick={handleInstallApp}>
-              <Download size={15} />
-              Install App
+            <button type="button" className="btn-outline" onClick={handleInstallApp}>
+              <Download size={14} />
+              Install
             </button>
-          )}
-          {serverStatus.checked && (
-            <div
-              className={`status-pill ${
-                serverStatus.ok && serverStatus.apiKeyConfigured
-                  ? 'status-ok'
-                  : 'status-warn'
-              }`}
-            >
-              <span className="status-dot" />
-              {!serverStatus.ok
-                ? 'Backend offline'
-                : serverStatus.apiKeyConfigured
-                  ? 'AI Ready'
-                  : 'API Key needed'}
-            </div>
           )}
         </div>
       </header>
 
-      <main className="main-grid">
-        {/* Left Column: Input Card */}
-        <section className="card input-card">
-          <div className="mode-tabs">
+      <main className="container">
+        <div className="intro">
+          <h1>Step-by-step math solver</h1>
+          <p>Upload a photo of a handwritten equation, paste a screenshot, or type it below.</p>
+        </div>
+
+        {/* Input Workbench */}
+        <section className="workbench">
+          <div className="tabs" role="tablist">
             <button
               type="button"
-              className={`tab-btn ${mode === 'photo' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={mode === 'photo'}
+              className={`tab ${mode === 'photo' ? 'tab-active' : ''}`}
               onClick={() => setMode('photo')}
             >
-              <Camera size={18} />
-              Scan / Upload Photo
+              Photo
             </button>
             <button
               type="button"
-              className={`tab-btn ${mode === 'type' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={mode === 'type'}
+              className={`tab ${mode === 'type' ? 'tab-active' : ''}`}
               onClick={() => setMode('type')}
             >
-              <Calculator size={18} />
-              Type Problem
+              Type Equation
             </button>
           </div>
 
-          <form onSubmit={handleSolve}>
+          <form onSubmit={handleSolve} className="workbench-body">
             {mode === 'photo' ? (
-              <div className="photo-section">
+              <div>
                 {!imagePreview ? (
                   <div
-                    className={`dropzone ${isDragging ? 'dragging' : ''}`}
+                    className={`dropzone ${isDragging ? 'dropzone-active' : ''}`}
                     onDragOver={(e) => {
                       e.preventDefault();
                       setIsDragging(true);
@@ -270,28 +236,25 @@ export default function App() {
                     onDrop={handleDrop}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    <div className="dropzone-icon">
-                      <Upload size={28} />
-                    </div>
-                    <h3>Drop a math photo here</h3>
-                    <p>Click to browse, take a photo, or press Ctrl+V to paste a screenshot</p>
-
-                    <div className="upload-actions" onClick={(e) => e.stopPropagation()}>
+                    <p className="dropzone-lead">
+                      Drop an image here, click to browse, or press <kbd>Ctrl</kbd> + <kbd>V</kbd>
+                    </p>
+                    <div className="dropzone-buttons" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        className="btn-secondary"
+                        className="btn-outline"
                         onClick={() => fileInputRef.current?.click()}
                       >
-                        <Upload size={16} />
-                        Choose Image
+                        <Upload size={15} />
+                        Choose File
                       </button>
                       <button
                         type="button"
-                        className="btn-secondary"
+                        className="btn-outline"
                         onClick={() => cameraInputRef.current?.click()}
                       >
-                        <Camera size={16} />
-                        Use Camera
+                        <Camera size={15} />
+                        Take Photo
                       </button>
                     </div>
 
@@ -312,43 +275,43 @@ export default function App() {
                     />
                   </div>
                 ) : (
-                  <div className="preview-box">
-                    <img src={imagePreview} alt="Math problem preview" />
+                  <div className="preview-wrap">
+                    <img src={imagePreview} alt="Uploaded math problem" />
                     <button
                       type="button"
-                      className="remove-img-btn"
+                      className="remove-btn"
                       onClick={clearImage}
-                      title="Remove image"
+                      title="Remove photo"
                     >
-                      <X size={18} />
+                      <X size={16} />
                     </button>
                   </div>
                 )}
 
                 <input
                   type="text"
-                  className="note-input"
-                  placeholder="Optional note (e.g. 'Solve only question #2')"
+                  className="text-input"
+                  placeholder="Optional note (e.g. only solve part b)"
                   value={problemText}
                   onChange={(e) => setProblemText(e.target.value)}
                 />
               </div>
             ) : (
-              <div className="type-section">
+              <div>
                 <textarea
-                  className="math-textarea"
-                  rows={4}
-                  placeholder="Type any math problem... e.g. 2x^2 - 5x + 3 = 0"
+                  className="equation-input"
+                  rows={3}
+                  placeholder="e.g. 2x^2 - 5x + 3 = 0"
                   value={problemText}
                   onChange={(e) => setProblemText(e.target.value)}
                 />
 
-                <div className="symbol-bar">
+                <div className="keypad">
                   {MATH_SYMBOLS.map((sym) => (
                     <button
                       key={sym}
                       type="button"
-                      className="symbol-btn"
+                      className="key-btn"
                       onClick={() => setProblemText((prev) => prev + sym)}
                     >
                       {sym}
@@ -356,165 +319,150 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="examples">
-                  <span className="examples-label">Try an example:</span>
-                  <div className="example-chips">
-                    {EXAMPLE_PROBLEMS.map((ex) => (
-                      <button
-                        key={ex}
-                        type="button"
-                        className="chip"
-                        onClick={() => setProblemText(ex)}
-                      >
-                        {ex}
-                      </button>
-                    ))}
-                  </div>
+                <div className="examples-row">
+                  <span className="examples-label">Examples:</span>
+                  {EXAMPLE_PROBLEMS.map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      className="example-link"
+                      onClick={() => setProblemText(ex)}
+                    >
+                      {ex}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
 
             {error && (
-              <div className="error-banner">
-                <AlertCircle size={18} />
+              <div className="error-box">
+                <AlertCircle size={16} />
                 <span>{error}</span>
               </div>
             )}
 
-            <button type="submit" className="btn-primary solve-btn" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 size={20} className="spin" />
-                  Solving step-by-step...
-                </>
-              ) : (
-                <>
-                  <Sparkles size={20} />
-                  Solve Problem
-                </>
-              )}
-            </button>
+            <div className="submit-row">
+              <button type="submit" className="btn-solve" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 size={16} className="spin" />
+                    Working through steps...
+                  </>
+                ) : (
+                  <>
+                    Solve
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+            </div>
           </form>
         </section>
 
-        {/* Right Column: Solution Card */}
-        <section className="card solution-card">
-          {!solution && !loading && (
-            <div className="empty-solution">
-              <div className="empty-icon">
-                <Sparkles size={32} />
-              </div>
-              <h2>Your step-by-step solution will appear here</h2>
-              <p>
-                Snap a handwritten equation, paste a screenshot, or type a problem on the left to
-                see every step clearly explained.
-              </p>
+        {/* Solution Sheet (only shown once there is a solution) */}
+        {solution && !loading && (
+          <section className="sheet" ref={solutionRef}>
+            <div className="sheet-top">
+              <span className="sheet-topic">{solution.topic || 'Solution'}</span>
+              <button
+                type="button"
+                className="btn-text"
+                onClick={copyFinalAnswer}
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                {copied ? 'Copied' : 'Copy answer'}
+              </button>
             </div>
-          )}
 
-          {loading && (
-            <div className="empty-solution">
-              <Loader2 size={40} className="spin accent-icon" />
-              <h2>Reading & solving your math problem...</h2>
-              <p>Breaking it down into clear, easy-to-follow steps.</p>
+            <div className="sheet-problem">
+              <div className="field-label">Problem</div>
+              <div className="math-block">
+                <MathRenderer latex={solution.recognizedProblem} displayMode />
+              </div>
             </div>
-          )}
 
-          {solution && !loading && (
-            <div className="solution-content">
-              <div className="solution-header">
-                <span className="topic-badge">{solution.topic || 'Mathematics'}</span>
-                <span className="solved-label">
-                  <CheckCircle2 size={16} /> Solved
-                </span>
+            <div className="sheet-answer">
+              <div className="field-label">Answer</div>
+              <div className="math-block answer-value">
+                <MathRenderer latex={solution.finalAnswer} displayMode />
               </div>
+            </div>
 
-              <div className="recognized-box">
-                <div className="box-label">Recognized Problem</div>
-                <div className="math-display">
-                  <MathRenderer latex={solution.recognizedProblem} displayMode />
-                </div>
-              </div>
+            <div className="steps-wrap">
+              <h2>Steps</h2>
+              <ol className="steps">
+                {solution.steps?.map((step, index) => (
+                  <li key={index} className="step">
+                    <span className="step-idx">{String(index + 1).padStart(2, '0')}</span>
+                    <div className="step-content">
+                      <h3>{step.title}</h3>
+                      <p>{step.explanation}</p>
+                      {step.math && (
+                        <div className="step-eq">
+                          <MathRenderer latex={step.math} displayMode />
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        )}
 
-              <div className="answer-box">
-                <div className="answer-header">
-                  <span className="box-label">Final Answer</span>
+        {/* Recent History */}
+        {history.length > 0 && (
+          <section className="history">
+            <div className="history-top">
+              <h2>Recent</h2>
+              <button
+                type="button"
+                className="btn-text"
+                onClick={() => setHistory([])}
+              >
+                <Trash2 size={14} />
+                Clear all
+              </button>
+            </div>
+
+            <ul className="history-list">
+              {history.map((item) => (
+                <li key={item.id}>
                   <button
                     type="button"
-                    className="copy-btn"
-                    onClick={copyFinalAnswer}
-                    title="Copy LaTeX answer"
+                    className="history-row"
+                    onClick={() => {
+                      setSolution(item);
+                      setTimeout(() => {
+                        solutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 40);
+                    }}
                   >
-                    {copied ? <Check size={15} /> : <Copy size={15} />}
-                    {copied ? 'Copied' : 'Copy'}
+                    <span className="history-eq">
+                      <MathRenderer latex={item.recognizedProblem} />
+                    </span>
+                    <span className="history-meta">
+                      {item.topic} · {item.timestamp}
+                    </span>
                   </button>
-                </div>
-                <div className="math-display answer-math">
-                  <MathRenderer latex={solution.finalAnswer} displayMode />
-                </div>
-              </div>
-
-              <div className="steps-section">
-                <h3>Step-by-Step Explanation</h3>
-                <ol className="steps-list">
-                  {solution.steps?.map((step, index) => (
-                    <li key={index} className="step-item">
-                      <div className="step-number">{index + 1}</div>
-                      <div className="step-body">
-                        <h4>{step.title}</h4>
-                        <p>{step.explanation}</p>
-                        {step.math && (
-                          <div className="step-math">
-                            <MathRenderer latex={step.math} displayMode />
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </div>
-          )}
-        </section>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
 
-      {/* Recent History */}
-      {history.length > 0 && (
-        <section className="card history-card">
-          <div className="history-header">
-            <div className="history-title">
-              <History size={18} />
-              <h3>Recent Problems</h3>
-            </div>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => setHistory([])}
-            >
-              <Trash2 size={15} />
-              Clear
-            </button>
-          </div>
-          <div className="history-grid">
-            {history.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="history-item"
-                onClick={() => setSolution(item)}
-              >
-                <div className="history-meta">
-                  <span className="history-topic">{item.topic}</span>
-                  <span className="history-time">{item.timestamp}</span>
-                </div>
-                <div className="history-problem">
-                  <MathRenderer latex={item.recognizedProblem} />
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      <footer className="footer">
+        <span>MathSnap by Umar Rafiq</span>
+        <a
+          href="https://github.com/umarp2927-afk/photomath-clone"
+          target="_blank"
+          rel="noreferrer"
+        >
+          GitHub
+        </a>
+      </footer>
     </div>
   );
 }

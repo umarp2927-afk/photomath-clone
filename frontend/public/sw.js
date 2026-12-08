@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mathsnap-v4';
+const CACHE_NAME = 'mathsnap-v5';
 
 // Install: activate immediately so the app becomes installable right away
 self.addEventListener('install', (event) => {
