@@ -12,6 +12,7 @@ import {
   Download,
   Crop,
   RotateCcw,
+  FileDown,
 } from 'lucide-react';
 import MathRenderer from './components/MathRenderer.jsx';
 import ImageCropper from './components/ImageCropper.jsx';
@@ -197,6 +198,16 @@ export default function App() {
     navigator.clipboard.writeText(solution.finalAnswer);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleDownloadPdf = () => {
+    const prevTitle = document.title;
+    const topicSlug = (solution?.topic || 'Solution').replace(/[^\w\s-]/g, '').trim();
+    document.title = `MathSnap - ${topicSlug}`;
+    window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+    }, 300);
   };
 
   return (
@@ -415,16 +426,30 @@ export default function App() {
         {/* Solution Sheet (only shown once there is a solution) */}
         {solution && !loading && (
           <section className="sheet" ref={solutionRef}>
+            <div className="print-brand">
+              <strong>MathSnap</strong> <span>by Umar</span>
+            </div>
+
             <div className="sheet-top">
               <span className="sheet-topic">{solution.topic || 'Solution'}</span>
-              <button
-                type="button"
-                className="btn-text"
-                onClick={copyFinalAnswer}
-              >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'Copied' : 'Copy answer'}
-              </button>
+              <div className="sheet-actions">
+                <button
+                  type="button"
+                  className="btn-text"
+                  onClick={copyFinalAnswer}
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? 'Copied' : 'Copy answer'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-outline btn-pdf"
+                  onClick={handleDownloadPdf}
+                >
+                  <FileDown size={14} />
+                  Save PDF
+                </button>
+              </div>
             </div>
 
             <div className="sheet-problem">
