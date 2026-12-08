@@ -103,8 +103,8 @@ export default function GraphPlotter({ graph }) {
     const toPxX = (x) => ((x - xMin) / (xMax - xMin)) * width;
     const toPxY = (y) => height - ((y - yMin) / (yMax - yMin)) * height;
 
-    // Paper background
-    ctx.fillStyle = '#f6f2ea';
+    // Paper background (Pale Sage Ivory)
+    ctx.fillStyle = '#f2f4ee';
     ctx.fillRect(0, 0, width, height);
 
     // Compute nice grid step
@@ -122,7 +122,7 @@ export default function GraphPlotter({ graph }) {
     const yStep = niceStep(yMax - yMin);
 
     // Grid lines
-    ctx.strokeStyle = '#e4dccf';
+    ctx.strokeStyle = '#dce3d8';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax; x += xStep) {
@@ -138,7 +138,7 @@ export default function GraphPlotter({ graph }) {
     ctx.stroke();
 
     // Axes
-    ctx.strokeStyle = '#9a8b8f';
+    ctx.strokeStyle = '#86968a';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     if (xMin <= 0 && xMax >= 0) {
@@ -154,7 +154,7 @@ export default function GraphPlotter({ graph }) {
     ctx.stroke();
 
     // Tick labels
-    ctx.fillStyle = '#6c5b60';
+    ctx.fillStyle = '#5a685e';
     ctx.font = '11px "DM Sans", sans-serif';
     const axisY = Math.min(Math.max(toPxY(0), 14), height - 16);
     const axisX = Math.min(Math.max(toPxX(0), 6), width - 34);
@@ -170,8 +170,8 @@ export default function GraphPlotter({ graph }) {
       ctx.fillText(Number(y.toFixed(2)).toString(), axisX + 5, py - 4);
     }
 
-    // Plot curve in deep burgundy
-    ctx.strokeStyle = '#5b1123';
+    // Plot curve in muted forest sage
+    ctx.strokeStyle = '#355242';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     let drawing = false;
@@ -213,7 +213,7 @@ export default function GraphPlotter({ graph }) {
       const hx = toPxX(hoverPoint.x);
       const hy = toPxY(hoverPoint.y);
       if (hy >= -10 && hy <= height + 10) {
-        ctx.strokeStyle = 'rgba(91, 17, 35, 0.3)';
+        ctx.strokeStyle = 'rgba(53, 82, 66, 0.32)';
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -222,11 +222,11 @@ export default function GraphPlotter({ graph }) {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = '#5b1123';
+        ctx.fillStyle = '#355242';
         ctx.beginPath();
         ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#fffdf8';
+        ctx.strokeStyle = '#fbfcf8';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
