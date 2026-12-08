@@ -10,8 +10,11 @@ import {
   Copy,
   Check,
   Download,
+  Crop,
+  RotateCcw,
 } from 'lucide-react';
 import MathRenderer from './components/MathRenderer.jsx';
+import ImageCropper from './components/ImageCropper.jsx';
 
 const EXAMPLE_PROBLEMS = [
   '2x^2 - 5x + 3 = 0',
@@ -26,6 +29,8 @@ export default function App() {
   const [mode, setMode] = useState('photo'); // 'photo' | 'type'
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
+  const [originalImage, setOriginalImage] = useState(null); // { file, preview } so user can reset crop
+  const [isCropping, setIsCropping] = useState(false);
   const [problemText, setProblemText] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
@@ -95,16 +100,35 @@ export default function App() {
     }
     setError('');
     setImageFile(file);
+    setIsCropping(false);
     const reader = new FileReader();
-    reader.onload = (e) => setImagePreview(e.target.result);
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      setImagePreview(dataUrl);
+      setOriginalImage({ file, preview: dataUrl });
+    };
     reader.readAsDataURL(file);
   };
 
   const clearImage = () => {
     setImageFile(null);
     setImagePreview(null);
+    setOriginalImage(null);
+    setIsCropping(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (cameraInputRef.current) cameraInputRef.current.value = '';
+  };
+
+  const handleApplyCrop = (croppedFile, croppedPreview) => {
+    setImageFile(croppedFile);
+    setImagePreview(croppedPreview);
+    setIsCropping(false);
+  };
+
+  const handleResetCrop = () => {
+    if (!originalImage) return;
+    setImageFile(originalImage.file);
+    setImagePreview(originalImage.preview);
   };
 
   const handleDrop = (e) => {
@@ -274,17 +298,45 @@ export default function App() {
                       onChange={(e) => handleImageSelect(e.target.files?.[0])}
                     />
                   </div>
+                ) : isCropping ? (
+                  <ImageCropper
+                    imageSrc={originalImage?.preview || imagePreview}
+                    onApply={handleApplyCrop}
+                    onCancel={() => setIsCropping(false)}
+                  />
                 ) : (
-                  <div className="preview-wrap">
-                    <img src={imagePreview} alt="Uploaded math problem" />
-                    <button
-                      type="button"
-                      className="remove-btn"
-                      onClick={clearImage}
-                      title="Remove photo"
-                    >
-                      <X size={16} />
-                    </button>
+                  <div className="preview-block">
+                    <div className="preview-wrap">
+                      <img src={imagePreview} alt="Uploaded math problem" />
+                      <button
+                        type="button"
+                        className="remove-btn"
+                        onClick={clearImage}
+                        title="Remove photo"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <div className="preview-toolbar">
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        onClick={() => setIsCropping(true)}
+                      >
+                        <Crop size={14} />
+                        Crop Equation
+                      </button>
+                      {originalImage && imagePreview !== originalImage.preview && (
+                        <button
+                          type="button"
+                          className="btn-text"
+                          onClick={handleResetCrop}
+                        >
+                          <RotateCcw size={14} />
+                          Reset original
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
 
